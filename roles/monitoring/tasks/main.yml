@@ -69,6 +69,18 @@
     dest: /opt/monitoring/docker-compose.yml
     mode: "0644"
 
+- name: Конфиг Alertmanager
+  ansible.builtin.template:
+    src: alertmanager.yml.j2
+    dest: /opt/monitoring/alertmanager.yml
+    mode: "0644"
+
+- name: Правила алертов Prometheus
+  ansible.builtin.copy:
+    src: alert.rules.yml
+    dest: /opt/monitoring/alert.rules.yml
+    mode: "0644"
+
 # Запуск
 - name: Запустить контейнеры (prometheus, grafana, loki, promtail)
   ansible.builtin.command:
