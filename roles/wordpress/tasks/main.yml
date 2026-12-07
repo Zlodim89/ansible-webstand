@@ -32,6 +32,10 @@
     - /etc/ssl/private
     - /etc/ssl/certs
 
+- name: Сгенерировать приватный ключ
+  community.crypto.openssl_privatekey:
+    path: "{{ ssl_key_path }}"
+
 - name: Сгенерировать CSR для self-signed сертификата
   community.crypto.openssl_csr_pipe:
     privatekey_path: "{{ ssl_key_path }}"
