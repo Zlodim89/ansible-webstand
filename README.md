@@ -1,92 +1,84 @@
 # Ansible Webstand
 
-Учебный проект: автоматизация развёртывания и Disaster Recovery web-стенда на Ansible.
+Учебный проект: Автоматизированное восстановление работы web-стенда с использованием Ansible
+
+Схема стенда
+
+<img width="958" height="1649" alt="image" src="https://github.com/user-attachments/assets/bdb447c6-f02a-4e73-9fb4-c70b9afe5380" />
+
 
 ## Архитектура
 
 | Роль | IP | Сервисы |
 |---|---|---|
-| admin | (local) | Ansible control node, Semaphore UI |
-| front | 192.168.100.88 | nginx, WordPress, self-signed TLS |
-| backend1 | 192.168.100.89 | MariaDB master |
-| backend2 | 192.168.100.90 | MariaDB slave |
-| monitor | 192.168.100.91 | Prometheus, Grafana, Loki, Alertmanager, бэкап БД |
+| Admin | 192.168.100.87 | Ansible control node, Semaphore UI (порт 3000) |
+| Front | 192.168.100.88 | nginx, WordPress, self-signed TLS, PHP-FPM |
+| Backend1 | 192.168.100.89 | MariaDB master (binlog, репликация) |
+| Backend2 | 192.168.100.90 | MariaDB slave (read_only, репликация с master) |
+| Monitor | 192.168.100.91 | Prometheus, Grafana (3001), Loki (3100), Alertmanager (9093), Promtail, node_exporter, бэкап БД |
 
-## Как поднять с нуля
+Сеть: `192.168.100.0/24` (Bridged Adapter, DHCP-резервации по MAC). SSH на всех ВМ — только из этой подсети.
 
-1. Создать 4 ВМ Ubuntu 24.04 в VirtualBox (Bridged Adapter).
-2. DHCP-резервации по MAC на роутере → фиксированные IP.
-3. SSH-ключ с admin на все ВМ.
-4. `ansible-playbook site.yml` (будет добавлен).
+## Стек
 
-## Структура ролей
+- **Ansible** (control node — Admin VM)
+- **Semaphore UI** (веб-интерфейс запуска плейбуков, Docker)
+- **nginx** + **PHP 8.3-FPM** + **WordPress** (wp-cli)
+- **MariaDB** (master/slave репликация)
+- **Prometheus** + **Grafana** + **Loki** + **Promtail** + **Alertmanager** (email-алерты через Яндекс SMTP)
+- **mysqldump** → VirtualBox Shared Folder (`db_backups`)
 
-(заполняется)
+## Структура репозитория
+ansible-webstand/
+├── ansible.cfg # настройки Ansible (пути, become)
+├── inventory/
+│ └── hosts.ini # инвентарь (статический, INI)
+├── group_vars/
+│ ├── backends.yml # общие переменные для backend1/2
+│ └── monitor.yml # email для Alertmanager
+├── roles/
+│ ├── common/ # базовые пакеты, timezone, chrony (все ВМ)
+│ ├── node_exporter/ # метрики Prometheus (все ВМ)
+│ ├── mariadb_master/ # master БД (backend1)
+│ ├── mariadb_slave/ # slave БД (backend2)
+│ ├── wordpress/ # nginx + TLS + PHP + WordPress (front)
+│ └── monitoring/ # Prometheus, Grafana, Loki, Alertmanager, бэкап (monitor)
+├── site.yml # ЕДИНЫЙ плейбук: все роли по порядку
+├── ping.yml # проверка связности
+└── README.md
 
+## Порядок в `site.yml`
 
-flowchart TB
-    subgraph WIN["Windows Хост (VirtualBox 7)"]
-        direction TB
-        
-        subgraph NET["Bridged Adapter — подсеть 192.168.100.0/24, интернет через роутер"]
-            direction TB
-            
-            subgraph ADMIN["Admin VM — 192.168.100.87"]
-                A1["Ansible (control node)"]
-                A2["Semaphore UI (:3000)"]
-            end
+1. `common` — на **все** ВМ (базовые пакеты, timezone, chrony).
+2. `mariadb_master` — на `backend_master`.
+3. `mariadb_slave` — на `backend_slave`.
+4. `wordpress` — на `front`.
+5. `node_exporter` — на **все** ВМ.
+6. `monitoring` — на `monitor`.
 
-            subgraph FRONT["Front VM — 192.168.100.88"]
-                F1["nginx + PHP-FPM"]
-                F2["WordPress (self-signed TLS)"]
-                F3["UFW: 80/443 всем, 22 — подсеть"]
-            end
+> Порядок важен: `mariadb_slave` настраивает репликацию, читая `master_log_file`/`master_log_pos` из фактов `vm_backend1`, поэтому master должен быть настроен раньше. Роль `wordpress` генерирует приватный ключ **до** CSR (иначе на чистой ВМ падает `No such file`).
 
-            subgraph B1["Backend1 — 192.168.100.89"]
-                B1a["MariaDB Master"]
-                B1b["binlog"]
-            end
+## Как поднять с нуля (первый запуск)
 
-            subgraph B2["Backend2 — 192.168.100.90"]
-                B2a["MariaDB Slave (read_only)"]
-                B2b["relay log"]
-            end
+1. **VirtualBox**: 5 ВМ Ubuntu 24.04 (Admin + 4 целевые), Bridged Adapter.
+2. **DHCP-резервации** на роутере по MAC → фиксированные IP из списка выше.
+3. **Admin VM**: установить Ansible, Docker, Semaphore UI (`/root/semaphore/docker-compose.yml`).
+4. **SSH-ключ**: на Admin `ssh-keygen -t ed25519 -f /root/.ssh/ansible_key -N ""`; скопировать публичный ключ на все ВМ (`ssh-copy-id`).
+5. **sudo без пароля**: на каждой ВМ добавить `/etc/sudoers.d/ansible-nopasswd` с `ansible ALL=(ALL) NOPASSWD:ALL`.
+6. **Коллекции Ansible**:
+   ```bash
+   ansible-galaxy collection install community.general community.crypto community.mysql ansible.posix -p ./collections
 
-            subgraph MON["Monitor VM — 192.168.100.91"]
-                M1["Prometheus"]
-                M2["Grafana (:3001)"]
-                M3["Loki + Promtail"]
-                M4["Alertmanager"]
-                M5["backup-db.sh (cron 2:00)"]
-            end
-        end
-        
-        subgraph STORAGE["Shared Folder (Windows)"]
-            S1["db_backups (mysqldump .sql.gz)"]
-        end
-    end
+Запуск:
+cd /root/ansible-webstand
+ansible-playbook site.yml
 
-    MAIL["Яндекс.Почта (SMTP 465)"]
-    USER["Пользователь Windows / Браузер"]
+Проверка: https://192.168.100.88 (WordPress), http://192.168.100.91:3001 (Grafana), http://192.168.100.87:3000 (Semaphore).
 
-    %% Связи
-    A1 -->|SSH| FRONT
-    A1 -->|SSH| B1
-    A1 -->|SSH| B2
-    A1 -->|SSH| MON
+Процедура восстановления (пример: front):
+Удалить ВМ front в VirtualBox.
+Создать новую ВМ Ubuntu 24.04 с тем же MAC (чтобы DHCP выдал 192.168.100.88), автоустановка с обновлённым user-data.
+C Admin VM запустить: ansible-playbook site.yml
 
-    F2 -->|MySQL TCP 3306| B1a
-    B1b -->|репликация| B2b
+Проверить https://192.168.100.88 — WordPress работает, данные читаются с backend1 (БД не пострадала).
 
-    M1 -->|scrape :9100| FRONT
-    M1 -->|scrape :9100| B1
-    M1 -->|scrape :9100| B2
-    M1 -->|scrape :9100| MON
-    M1 -->|scrape :9100| ADMIN
-
-    M4 -->|SMTP 465| MAIL
-
-    M5 -->|mysqldump :3306| B1a
-    M5 -->|запись| S1
-
-    USER -->|HTTPS 443| F1
