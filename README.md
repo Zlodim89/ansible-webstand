@@ -4,7 +4,8 @@
 
 Схема стенда
 
-<img width="958" height="1649" alt="image" src="https://github.com/user-attachments/assets/bdb447c6-f02a-4e73-9fb4-c70b9afe5380" />
+<img width="958" height="1649" alt="ansible-webstand2" src="https://github.com/user-attachments/assets/1f5c218c-33a1-4c81-a874-4dc33153d61d" />
+
 
 
 ## Архитектура
