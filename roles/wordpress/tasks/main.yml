@@ -1,0 +1,144 @@
+---
+- name: Установить nginx, MariaDB, PHP и зависимости
+  ansible.builtin.apt:
+    name:
+      - nginx
+      - mariadb-server
+      - php-fpm
+      - php-mysql
+      - php-curl
+      - php-gd
+      - php-mbstring
+      - php-xml
+      - php-xmlrpc
+      - php-soap
+      - php-intl
+      - php-zip
+      - unzip
+    state: present
+    update_cache: true
+
+- name: Установить python3-pymysql (для модулей Ansible)
+  ansible.builtin.apt:
+    name: python3-pymysql
+    state: present
+
+- name: Создать директории для сертификатов
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - /etc/ssl/private
+    - /etc/ssl/certs
+
+- name: Сгенерировать CSR для self-signed сертификата
+  community.crypto.openssl_csr_pipe:
+    privatekey_path: "{{ ssl_key_path }}"
+    common_name: "{{ wp_domain }}"
+    subject_alt_name:
+      - "IP:{{ wp_domain }}"
+      - "DNS:{{ wp_domain }}"
+  register: csr
+
+- name: Сгенерировать self-signed сертификат из CSR
+  community.crypto.x509_certificate:
+    path: "{{ ssl_crt_path }}"
+    csr_content: "{{ csr.csr }}"
+    privatekey_path: "{{ ssl_key_path }}"
+    provider: selfsigned
+
+- name: Запустить MariaDB
+  ansible.builtin.systemd:
+    name: mariadb
+    state: started
+    enabled: true
+
+- name: Создать базу данных для WordPress
+  community.mysql.mysql_db:
+    name: "{{ wp_db_name }}"
+    state: present
+    login_unix_socket: /var/run/mysqld/mysqld.sock
+
+- name: Создать пользователя БД
+  community.mysql.mysql_user:
+    name: "{{ wp_db_user }}"
+    password: "{{ wp_db_password }}"
+    priv: "{{ wp_db_name }}.*:ALL"
+    state: present
+    login_unix_socket: /var/run/mysqld/mysqld.sock
+
+- name: Скачать wp-cli
+  ansible.builtin.get_url:
+    url: https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
+    dest: /usr/local/bin/wp
+    mode: "0755"
+
+- name: Создать корневую директорию WordPress
+  ansible.builtin.file:
+    path: /var/www/wordpress
+    state: directory
+    owner: www-data
+    group: www-data
+    mode: "0755"
+
+- name: Скачать ядро WordPress
+  ansible.builtin.command:
+    cmd: wp core download --allow-root
+    chdir: /var/www/wordpress
+    creates: /var/www/wordpress/index.php
+
+- name: Создать wp-config.php
+  ansible.builtin.command:
+    cmd: >
+      wp config create
+      --dbname={{ wp_db_name }}
+      --dbuser={{ wp_db_user }}
+      --dbpass={{ wp_db_password }}
+      --dbhost=localhost
+      --allow-root
+    chdir: /var/www/wordpress
+    creates: /var/www/wordpress/wp-config.php
+
+- name: Установить WordPress
+  ansible.builtin.command:
+    cmd: >
+      wp core install
+      --url=https://{{ wp_domain }}
+      --title="Учебный стенд"
+      --admin_user={{ wp_admin_user }}
+      --admin_password={{ wp_admin_password }}
+      --admin_email={{ wp_admin_email }}
+      --skip-email
+      --allow-root
+    chdir: /var/www/wordpress
+    creates: /var/www/wordpress/wp-includes/version.php.bak
+
+- name: Настроить конфиг nginx
+  ansible.builtin.template:
+    src: nginx.conf.j2
+    dest: /etc/nginx/sites-available/wordpress
+    mode: "0644"
+  notify: Restart nginx
+
+- name: Активировать сайт nginx
+  ansible.builtin.file:
+    src: /etc/nginx/sites-available/wordpress
+    dest: /etc/nginx/sites-enabled/wordpress
+    state: link
+  notify: Restart nginx
+
+- name: Удалить дефолтный сайт nginx
+  ansible.builtin.file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  notify: Restart nginx
+
+- name: Запустить nginx и php-fpm
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    state: started
+    enabled: true
+  loop:
+    - nginx
+    - php8.3-fpm

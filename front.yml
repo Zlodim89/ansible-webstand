@@ -1,0 +1,6 @@
+---
+- name: Развернуть Front (WordPress + nginx)
+  hosts: front
+  become: true
+  roles:
+    - wordpress

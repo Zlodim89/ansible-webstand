@@ -1,0 +1,25 @@
+server {
+    listen 80;
+    server_name {{ wp_domain }};
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    server_name {{ wp_domain }};
+
+    ssl_certificate {{ ssl_crt_path }};
+    ssl_certificate_key {{ ssl_key_path }};
+
+    root /var/www/wordpress;
+    index index.php;
+
+    location / {
+        try_files $uri $uri/ /index.php?$args;
+    }
+
+    location ~ \.php$ {
+        include snippets/fastcgi-php.conf;
+        fastcgi_pass unix:/var/run/php/php8.3-fpm.sock;
+    }
+}
