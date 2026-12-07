@@ -1,0 +1,87 @@
+---
+# Установка Docker
+- name: Установить Docker и docker-compose-v2
+  ansible.builtin.apt:
+    name: [docker.io, docker-compose-v2]
+    state: present
+    update_cache: true
+
+- name: Включить и запустить Docker
+  ansible.builtin.systemd:
+    name: docker
+    enabled: true
+    state: started
+
+# Директории
+- name: Создать директории для мониторинга
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - /opt/monitoring
+    - /opt/monitoring/prometheus
+    - /opt/monitoring/grafana
+    - /opt/monitoring/grafana/provisioning
+    - /opt/monitoring/grafana/provisioning/datasources
+
+# Конфиги
+- name: Конфиг Prometheus
+  ansible.builtin.template:
+    src: prometheus.yml.j2
+    dest: /opt/monitoring/prometheus/prometheus.yml
+    mode: "0644"
+
+- name: Provisioning datasource для Grafana (Prometheus)
+  ansible.builtin.copy:
+    dest: /opt/monitoring/grafana/provisioning/datasources/prometheus.yml
+    mode: "0644"
+    content: |
+      apiVersion: 1
+      datasources:
+        - name: Prometheus
+          type: prometheus
+          access: proxy
+          url: http://prometheus:9090
+          isDefault: true
+
+- name: Provisioning datasource для Grafana (Loki)
+  ansible.builtin.copy:
+    dest: /opt/monitoring/grafana/provisioning/datasources/loki.yml
+    mode: "0644"
+    content: |
+      apiVersion: 1
+      datasources:
+        - name: Loki
+          type: loki
+          access: proxy
+          url: http://loki:3100
+
+- name: Конфиг Promtail
+  ansible.builtin.copy:
+    src: promtail-config.yml
+    dest: /opt/monitoring/promtail-config.yml
+    mode: "0644"
+
+- name: docker-compose.yml из шаблона
+  ansible.builtin.template:
+    src: docker-compose.yml.j2
+    dest: /opt/monitoring/docker-compose.yml
+    mode: "0644"
+
+# Запуск
+- name: Запустить контейнеры (prometheus, grafana, loki, promtail)
+  ansible.builtin.command:
+    cmd: docker compose up -d
+    chdir: /opt/monitoring
+
+- name: Разрешить порты 9090, 3001, 3100 из подсети
+  community.general.ufw:
+    rule: allow
+    port: "{{ item }}"
+    proto: tcp
+    from_ip: "192.168.100.0/24"
+  loop:
+    - "9090"
+    - "3001"
+    - "3100"

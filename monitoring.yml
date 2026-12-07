@@ -1,0 +1,12 @@
+---
+- name: Установить node_exporter на все ВМ
+  hosts: all
+  become: true
+  roles:
+    - node_exporter
+
+- name: Развернуть Prometheus + Grafana на monitor
+  hosts: monitor
+  become: true
+  roles:
+    - monitoring
