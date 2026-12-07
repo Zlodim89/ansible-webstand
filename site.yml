@@ -1,0 +1,8 @@
+---
+# Главный playbook стенда.
+# Этап 2: только базовая роль common на всех ВМ.
+- name: Базовая настройка всех ВМ
+  hosts: all
+  become: true
+  roles:
+    - common

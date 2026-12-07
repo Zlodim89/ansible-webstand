@@ -1,0 +1,18 @@
+---
+# Часовой пояс для всех ВМ стенда.
+common_timezone: "Europe/Moscow"
+
+# Базовые пакеты, нужные на всех ВМ.
+common_packages:
+  - curl
+  - wget
+  - vim
+  - htop
+  - net-tools
+  - ca-certificates
+  - gnupg
+  - lsb-release
+  - apt-transport-https
+  - chrony
+  - python3-pip
+  - unzip
