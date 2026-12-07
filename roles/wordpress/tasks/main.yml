@@ -95,10 +95,17 @@
       --dbname={{ wp_db_name }}
       --dbuser={{ wp_db_user }}
       --dbpass={{ wp_db_password }}
-      --dbhost=localhost
+      --dbhost={{ wp_db_host }}
       --allow-root
     chdir: /var/www/wordpress
     creates: /var/www/wordpress/wp-config.php
+
+- name: Убедиться, что wp-config.php принадлежит www-data
+  ansible.builtin.file:
+    path: /var/www/wordpress/wp-config.php
+    owner: www-data
+    group: www-data
+    mode: "0644"
 
 - name: Установить WordPress
   ansible.builtin.command:
