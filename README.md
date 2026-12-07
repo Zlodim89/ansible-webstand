@@ -29,23 +29,26 @@
 - **mysqldump** → VirtualBox Shared Folder (`db_backups`)
 
 ## Структура репозитория
+
+``
 ansible-webstand/
-├── ansible.cfg # настройки Ansible (пути, become)
+├── ansible.cfg                 # настройки Ansible (пути, become)
 ├── inventory/
-│ └── hosts.ini # инвентарь (статический, INI)
+│   └── hosts.ini               # инвентарь (статический, INI)
 ├── group_vars/
-│ ├── backends.yml # общие переменные для backend1/2
-│ └── monitor.yml # email для Alertmanager
+│   ├── backends.yml            # общие переменные для backend1/2
+│   └── monitor.yml             # email для Alertmanager
 ├── roles/
-│ ├── common/ # базовые пакеты, timezone, chrony (все ВМ)
-│ ├── node_exporter/ # метрики Prometheus (все ВМ)
-│ ├── mariadb_master/ # master БД (backend1)
-│ ├── mariadb_slave/ # slave БД (backend2)
-│ ├── wordpress/ # nginx + TLS + PHP + WordPress (front)
-│ └── monitoring/ # Prometheus, Grafana, Loki, Alertmanager, бэкап (monitor)
-├── site.yml # ЕДИНЫЙ плейбук: все роли по порядку
-├── ping.yml # проверка связности
+│   ├── common/                 # базовые пакеты, timezone, chrony (все ВМ)
+│   ├── node_exporter/          # метрики Prometheus (все ВМ)
+│   ├── mariadb_master/         # master БД (backend1)
+│   ├── mariadb_slave/          # slave БД (backend2)
+│   ├── wordpress/              # nginx + TLS + PHP + WordPress (front)
+│   └── monitoring/             # Prometheus, Grafana, Loki, Alertmanager, бэкап (monitor)
+├── site.yml                    # ЕДИНЫЙ плейбук: все роли по порядку
+├── ping.yml                    # проверка связности
 └── README.md
+``
 
 ## Порядок в `site.yml`
 
