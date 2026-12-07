@@ -1,0 +1,8 @@
+[mysqld]
+server-id = {{ mariadb_master_server_id }}
+bind-address = {{ mariadb_master_bind_address }}
+log_bin = /var/log/mysql/mysql-bin.log
+binlog_do_db = {{ mariadb_db_name }}
+binlog_format = ROW
+innodb_flush_log_at_trx_commit = 1
+sync_binlog = 1

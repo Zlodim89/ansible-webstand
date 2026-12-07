@@ -1,0 +1,12 @@
+---
+- name: Настроить MariaDB master (backend1)
+  hosts: backend_master
+  become: true
+  roles:
+    - mariadb_master
+
+- name: Настроить MariaDB slave (backend2)
+  hosts: backend_slave
+  become: true
+  roles:
+    - mariadb_slave

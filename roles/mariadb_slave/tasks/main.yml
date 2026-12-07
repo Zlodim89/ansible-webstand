@@ -1,0 +1,70 @@
+---
+- name: Установить MariaDB
+  ansible.builtin.apt:
+    name: mariadb-server
+    state: present
+    update_cache: true
+
+- name: Установить python3-pymysql
+  ansible.builtin.apt:
+    name: python3-pymysql
+    state: present
+
+- name: Применить конфиг slave
+  ansible.builtin.template:
+    src: slave.cnf.j2
+    dest: /etc/mysql/mariadb.conf.d/99-slave.cnf
+    mode: "0644"
+  notify: Restart mariadb
+
+- name: Создать директорию для логов
+  ansible.builtin.file:
+    path: /var/log/mysql
+    state: directory
+    owner: mysql
+    group: mysql
+    mode: "0750"
+
+- name: Запустить MariaDB
+  ansible.builtin.systemd:
+    name: mariadb
+    state: started
+    enabled: true
+
+- name: Flush handlers
+  ansible.builtin.meta: flush_handlers
+
+- name: Остановить replica (если уже запущен)
+  community.mysql.mysql_replication:
+    mode: stopreplica
+    login_unix_socket: /var/run/mysqld/mysqld.sock
+  ignore_errors: true
+
+- name: Настроить репликацию
+  community.mysql.mysql_replication:
+    mode: changeprimary
+    primary_host: "192.168.100.89"
+    primary_port: 3306
+    primary_user: "{{ mariadb_replication_user }}"
+    primary_password: "{{ mariadb_replication_password }}"
+    primary_log_file: "{{ hostvars['vm_backend1']['master_log_file'] }}"
+    primary_log_pos: "{{ hostvars['vm_backend1']['master_log_pos'] }}"
+    login_unix_socket: /var/run/mysqld/mysqld.sock
+
+- name: Запустить replica
+  community.mysql.mysql_replication:
+    mode: startreplica
+    login_unix_socket: /var/run/mysqld/mysqld.sock
+
+- name: Установить ufw (если ещё не установлен)
+  ansible.builtin.apt:
+    name: ufw
+    state: present
+    update_cache: true
+
+- name: Разрешить подключения на порт 3306 (ufw)
+  community.general.ufw:
+    rule: allow
+    port: "3306"
+    proto: tcp
+    from_ip: "192.168.100.0/24"

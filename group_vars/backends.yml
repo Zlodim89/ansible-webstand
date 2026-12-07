@@ -1,0 +1,5 @@
+---
+# Общие настройки для master и slave
+mariadb_replication_user: "repl"
+mariadb_replication_password: "ReplPass123!"
+mariadb_db_name: "wordpress"

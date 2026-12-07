@@ -1,0 +1,7 @@
+[mysqld]
+server-id = {{ mariadb_slave_server_id }}
+bind-address = 0.0.0.0
+log_bin = /var/log/mysql/mysql-bin.log
+relay_log = /var/log/mysql/mysql-relay-bin.log
+read_only = 1
+binlog_format = ROW

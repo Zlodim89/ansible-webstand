@@ -1,0 +1,74 @@
+---
+- name: Установить MariaDB
+  ansible.builtin.apt:
+    name: mariadb-server
+    state: present
+    update_cache: true
+
+- name: Установить python3-pymysql
+  ansible.builtin.apt:
+    name: python3-pymysql
+    state: present
+
+- name: Применить конфиг master
+  ansible.builtin.template:
+    src: master.cnf.j2
+    dest: /etc/mysql/mariadb.conf.d/99-master.cnf
+    mode: "0644"
+  notify: Restart mariadb
+
+- name: Создать директорию для binlog
+  ansible.builtin.file:
+    path: /var/log/mysql
+    state: directory
+    owner: mysql
+    group: mysql
+    mode: "0750"
+
+- name: Запустить MariaDB
+  ansible.builtin.systemd:
+    name: mariadb
+    state: started
+    enabled: true
+
+- name: Flush handlers (перезапуск mariadb до создания пользователя)
+  ansible.builtin.meta: flush_handlers
+
+- name: Создать пользователя репликации
+  community.mysql.mysql_user:
+    name: "{{ mariadb_replication_user }}"
+    host: "%"
+    password: "{{ mariadb_replication_password }}"
+    priv: "*.*:REPLICATION SLAVE"
+    state: present
+    login_unix_socket: /var/run/mysqld/mysqld.sock
+
+- name: Создать пустую БД wordpress на master
+  community.mysql.mysql_db:
+    name: "{{ mariadb_db_name }}"
+    state: present
+    login_unix_socket: /var/run/mysqld/mysqld.sock
+
+- name: Установить ufw (если ещё не установлен)
+  ansible.builtin.apt:
+    name: ufw
+    state: present
+    update_cache: true
+
+- name: Разрешить подключения на порт 3306 (ufw)
+  community.general.ufw:
+    rule: allow
+    port: "3306"
+    proto: tcp
+    from_ip: "192.168.100.0/24"
+
+- name: Получить текущий binlog-файл и позицию
+  community.mysql.mysql_info:
+    login_unix_socket: /var/run/mysqld/mysqld.sock
+    filter: master_status
+  register: master_status
+
+- name: Сохранить статус master в факты
+  ansible.builtin.set_fact:
+    master_log_file: "{{ master_status.master_status.File }}"
+    master_log_pos: "{{ master_status.master_status.Position }}"
