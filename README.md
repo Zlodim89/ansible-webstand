@@ -30,7 +30,7 @@
 
 ## Структура репозитория
 
-``
+```
 ansible-webstand/
 ├── ansible.cfg                 # настройки Ansible (пути, become)
 ├── inventory/
@@ -48,7 +48,7 @@ ansible-webstand/
 ├── site.yml                    # ЕДИНЫЙ плейбук: все роли по порядку
 ├── ping.yml                    # проверка связности
 └── README.md
-``
+```
 
 ## Порядок в `site.yml`
 
