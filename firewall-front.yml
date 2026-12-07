@@ -1,0 +1,39 @@
+---
+# Firewall на front: 80/443 — отовсюду, 22 — только из локальной сети 192.168.100.0/24.
+- name: Настроить ufw на front
+  hosts: front
+  become: true
+  vars:
+    # Локальная сеть стенда — SSH разрешён только из неё.
+    admin_network: "192.168.100.0/24"
+  tasks:
+    - name: Установить ufw
+      ansible.builtin.apt:
+        name: ufw
+        state: present
+        update_cache: true
+
+    - name: Разрешить SSH из локальной сети
+      community.general.ufw:
+        rule: allow
+        port: "22"
+        proto: tcp
+        from_ip: "{{ admin_network }}"
+
+    - name: Разрешить HTTP отовсюду
+      community.general.ufw:
+        rule: allow
+        port: "80"
+        proto: tcp
+
+    - name: Разрешить HTTPS отовсюду
+      community.general.ufw:
+        rule: allow
+        port: "443"
+        proto: tcp
+
+    - name: Включить ufw (policy по умолчанию — deny incoming)
+      community.general.ufw:
+        state: enabled
+        policy: deny
+        direction: incoming
