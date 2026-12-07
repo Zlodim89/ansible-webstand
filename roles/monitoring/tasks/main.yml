@@ -81,6 +81,25 @@
     dest: /opt/monitoring/alert.rules.yml
     mode: "0644"
 
+- name: Установить cifs-utils для монтирования vboxsf
+  ansible.builtin.apt:
+    name: cifs-utils
+    state: present
+
+- name: Создать точку монтирования для бэкапов
+  ansible.builtin.file:
+    path: /mnt/db_backups
+    state: directory
+    mode: "0755"
+
+- name: Примонтировать общую папку VirtualBox (db_backups)
+  ansible.posix.mount:
+    path: /mnt/db_backups
+    src: db_backups
+    fstype: vboxsf
+    opts: "defaults"
+    state: mounted
+
 # Запуск
 - name: Запустить контейнеры (prometheus, grafana, loki, promtail)
   ansible.builtin.command:
@@ -97,3 +116,29 @@
     - "9090"
     - "3001"
     - "3100"
+
+- name: Установить mariadb-client (для mysqldump)
+  ansible.builtin.apt:
+    name: mariadb-client
+    state: present
+
+- name: Скопировать скрипт бэкапа
+  ansible.builtin.copy:
+    src: backup-db.sh
+    dest: /usr/local/bin/backup-db.sh
+    mode: "0755"
+
+- name: Установить cron
+  ansible.builtin.apt:
+    name: cron
+    state: present
+    update_cache: true
+
+- name: Добавить задание в cron (ежедневно в 2:00)
+  ansible.builtin.cron:
+    name: "Бэкап БД wordpress"
+    minute: "0"
+    hour: "2"
+    job: "/usr/local/bin/backup-db.sh >> /var/log/db_backup.log 2>&1"
+    user: root
+    state: present
